@@ -32,7 +32,7 @@ Run it in a git repository without uncommitted changes, so you can review and re
 npx uselab-linting analyze [dir]
 ```
 
-Lints the project like the `lint` script and lists the rules that report problems, most relevant first (errors without autofix, then warnings), with counts, files and code excerpts. In an interactive terminal it first offers to run `lint:fix`, and auto-fixable problems are left out of the analysis.
+Lints the project like the `lint` script and lists the rules that report problems, most relevant first (errors without autofix, then warnings), with counts, files and code excerpts. In an interactive terminal it first runs `format:check` (when the project has the `format` scripts) and, if there are formatting issues, `format` over all code, offering a commit; it skips this when the code is already formatted. It then offers to run `lint:fix`, and auto-fixable problems are left out of the analysis.
 
 In an interactive terminal you get one rule per cycle: the most relevant one (the top of the list). Choose what to do with it:
 
@@ -54,7 +54,7 @@ Lints the project and lists only the errors of one rule (e.g. `@typescript-eslin
 
 ### Commit prompts
 
-In an interactive terminal inside a git repository, `init` and `analyze` only change a clean working tree. Before the first change, existing uncommitted changes must be committed (a multiline commit message is required); answering No stops the CLI. After each step that changed files (the setup, `lint:fix`, disabling a rule, adding `eslint-disable` comments, editing the ignores, writing the report), git is checked and you are asked "Do you want me to commit the changes I made?"; on Yes you edit a multiline message (press Enter twice to submit) such as `Added eslint-disable-next-line comments for no-explicit-any`. When you answer No, the default message is added on a new line to the default of the next prompt; with several lines each one is prefixed with a dash. A later step that changes an already modified file is detected as a change too.
+In an interactive terminal inside a git repository, `init` and `analyze` only change a clean working tree. Before the first change, existing uncommitted changes must be committed (a multiline commit message is required); answering No stops the CLI. After each step that changed files (the setup, formatting, `lint:fix`, disabling a rule, adding `eslint-disable` comments, editing the ignores, writing the report), git is checked and you are asked "Do you want me to commit the changes I made?"; on Yes you edit a multiline message (press Enter twice to submit) such as `Added eslint-disable-next-line comments for no-explicit-any`. When you answer No, the default message is added on a new line to the default of the next prompt; with several lines each one is prefixed with a dash. A later step that changes an already modified file is detected as a change too.
 
 ## Usage
 
@@ -209,7 +209,7 @@ Test files have `max-lines` and `max-lines-per-function` turned off. There is no
 
 ### Disabling warnings
 
-The `init` multiselect has an extra option, **disableWarnings** (enabled by default). It wraps the config in `disableWarnings([...])`, which sets every rule with severity `warn` (also `['warn', ...options]`) to `off`, so only errors are left. As it wraps the whole config, it also covers the rules of your own entries. With it enabled, the analysis contains no warnings. Without it, warnings are listed after the errors. The generated config looks like this:
+The `init` multiselect has an extra option, **disable eslint warnings** (enabled by default). It wraps the config in `disableWarnings([...])`, which sets every rule with severity `warn` (also `['warn', ...options]`) to `off`, so only errors are left. As it wraps the whole config, it also covers the rules of your own entries. With it enabled, the analysis contains no warnings. Without it, warnings are listed after the errors. The generated config looks like this:
 
 ```ts
 import { globalIgnores } from 'eslint/config';

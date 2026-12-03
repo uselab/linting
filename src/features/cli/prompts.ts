@@ -64,7 +64,7 @@ const PRESET_OPTIONS: { value: SelectValue; label: string; hint: string }[] = [
   },
   {
     value: DISABLE_WARNINGS_OPTION,
-    label: 'disableWarnings',
+    label: 'disable eslint warnings',
     hint: "wraps the config in disableWarnings(): every rule set to 'warn' is turned off",
   },
 ];

@@ -27,11 +27,12 @@ const {
   allowWriteTools,
   copilotFixPrompt,
   defaultInstructions,
-  fixedInstructions,
+  fixEslintErrorsInstructions,
   parseModels,
   COPILOT_MISSING_MESSAGE,
   runCopilotFix,
   sanitizeInstructions,
+  usesProblemsFile,
 } = await import('../../src/features/cli/copilot-fix');
 const { default: copilotConfig } = await import('../../copilot.config.json');
 const ruleInstructions = copilotConfig;
@@ -114,10 +115,43 @@ describe('copilotFixPrompt', () => {
     const edited = copilotFixPrompt('no-console', 'm.txt', {
       instructions: 'keep the API\nplease',
     });
-    expect(edited).toBe(`${fixedInstructions('no-console', 'm.txt')} keep the API please`);
-    expect(fixedInstructions('no-console', 'm.txt')).toContain('to the file m.txt');
-    expect(fixedInstructions('no-console', 'm.txt')).toContain("check 'no-console'");
-    expect(fixedInstructions('no-console', 'm.txt')).toContain('/exit');
+    expect(edited).toBe(
+      `${fixEslintErrorsInstructions('no-console', 'm.txt')} keep the API please`,
+    );
+    expect(fixEslintErrorsInstructions('no-console', 'm.txt')).toContain('to the file m.txt');
+    expect(fixEslintErrorsInstructions('no-console', 'm.txt')).toContain("check 'no-console'");
+    expect(fixEslintErrorsInstructions('no-console', 'm.txt')).toContain('/exit');
+  });
+
+  it('uses the plan instructions with the problems file only in plan mode', () => {
+    const plan = fixEslintErrorsInstructions('no-console', 'm.txt', {
+      problemsFile: 'p.txt',
+      mode: 'plan',
+    });
+    expect(plan).toContain('listed in the file p.txt');
+    expect(plan).toContain('as plan mode blocks it');
+    for (const mode of ['interactive', 'autopilot'] as const) {
+      const text = fixEslintErrorsInstructions('no-console', 'm.txt', {
+        problemsFile: 'p.txt',
+        mode,
+      });
+      expect(text).not.toContain('p.txt');
+      expect(text).toContain("check 'no-console'");
+      expect(usesProblemsFile('no-console', mode)).toBe(false);
+    }
+    expect(usesProblemsFile('no-console', 'plan')).toBe(true);
+    expect(
+      copilotFixPrompt('no-console', 'm.txt', { mode: 'plan', problemsFile: 'p.txt' }),
+    ).toContain('p.txt');
+  });
+
+  it('adds the Prettier instructions only when Prettier is available', () => {
+    expect(fixEslintErrorsInstructions('no-console', 'm.txt')).not.toContain('Prettier');
+    expect(
+      fixEslintErrorsInstructions('no-console', 'm.txt', { problemsFile: 'p.txt', prettier: true }),
+    ).toContain('run Prettier over all the files you changed');
+    expect(copilotFixPrompt('no-console', 'm.txt', { prettier: true })).toContain('Prettier');
+    expect(copilotFixPrompt('no-console', 'm.txt')).not.toContain('Prettier');
   });
 });
 
@@ -206,7 +240,7 @@ describe('runCopilotFix', () => {
     expect(args[0]).toBe('-i');
     expect(args[1]).toContain('no-console');
     expect(args[2]).toMatch(
-      /^--allow-tool="write\(node_modules\/.+\.txt\),write\(src\/a\.ts\),shell\(npx uselab-linting:\*\),shell\(cd\),shell\(Select-Object\),shell\(Select-String\)"$/u,
+      /^--allow-tool="write\(node_modules\/.+\.txt\),write\(src\/a\.ts\),shell\(npx uselab-linting:\*\),shell\(npx eslint:\*\),shell\(npx prettier:\*\),shell\(cd\),shell\(Select-Object\),shell\(Select-String\)"$/u,
     );
     expect(options).toMatchObject({ cwd: dir, stdio: 'inherit' });
   });
@@ -252,6 +286,7 @@ describe('runCopilotFix', () => {
     });
     runCopilotFix(dir, 'no-console', {
       files: ['src/a.ts'],
+      mode: 'plan',
       problems: [
         {
           ruleId: 'no-console',
@@ -289,8 +324,9 @@ describe('runCopilotFix', () => {
     runCopilotFix(dir, 'no-console', { files: [], instructions: 'say "hi" `x`\nsecond' });
     const prompt: string = mocks.spawnSync.mock.calls[1]?.[1][1];
     expect(prompt).toMatch(
-      /^"The problems to fix are listed in the file node_modules\/\.cache\/uselab-linting\/problems-.*commit-.* say 'hi' x second"$/u,
+      /^"The task is done when this command returns 0: .*commit-.* say 'hi' x second"$/u,
     );
+    expect(prompt).not.toContain('problems-');
     expect(prompt).not.toContain('{messageFile}');
     expect(prompt).not.toContain('Fix only');
   });

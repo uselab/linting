@@ -74,7 +74,7 @@ vi.mock('@clack/prompts', () => ({
 }));
 
 const { confirmCopilotStart } = await import('../../src/features/cli/copilot-notice');
-const { defaultInstructions, defaultModels, fixedInstructions } =
+const { defaultInstructions, defaultModels, fixEslintErrorsInstructions } =
   await import('../../src/features/cli/copilot-fix');
 
 describe('confirmCopilotStart', () => {
@@ -144,7 +144,9 @@ describe('confirmCopilotStart', () => {
     expect(prompts.initialValues[0]).toContain('\n');
     expect(prompts.notes[0]).toContain('/exit');
     expect(prompts.notes[0]).toContain('return to this CLI');
-    expect(prompts.notes[0]).toContain(fixedInstructions('no-console', 'a temporary file'));
+    expect(prompts.notes[0]).toContain(
+      fixEslintErrorsInstructions('no-console', 'a temporary file'),
+    );
     expect(prompts.warnings).toEqual([]);
   });
 

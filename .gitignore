@@ -3,3 +3,10 @@
 /node_modules
 /dist
 *.tgz
+
+# agent-library managed rules
+/.agent-library.json
+/.github/agents/
+/.github/instructions/
+/.github/skills/
+# end agent-library managed rules
