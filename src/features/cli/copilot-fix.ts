@@ -1,6 +1,6 @@
 import { spawnSync, type SpawnSyncOptions } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import * as clack from '@clack/prompts';
 import type { Problem } from './analyze';
@@ -12,13 +12,16 @@ const SAFE_PATH = /^[\w@/.+-]+$/u;
 const MESSAGE_DIR = 'node_modules/.cache/uselab-linting';
 const MAX_ALLOW_LENGTH = 6000;
 /**
- * Pre-approves the check command (any rule) so Copilot can verify its work without asking.
+ * Pre-approves the check command (any rule) so Copilot can verify its work without asking, and
+ * ESLint and Prettier to autofix and format the changed files.
  * Copilot names the command `npx uselab-linting`, so a longer prefix never matches. It checks
  * every part of a chained command separately, so the usual helpers (`cd`, filtering the output)
  * are allowed as well.
  */
 const ALLOW_CHECK = [
   'shell(npx uselab-linting:*)',
+  'shell(npx eslint:*)',
+  'shell(npx prettier:*)',
   'shell(cd)',
   'shell(Select-Object)',
   'shell(Select-String)',
@@ -81,10 +84,13 @@ export const listCopilotModels = (): string[] => {
   return result.status === 0 ? parseModels(String(result.stdout)) : [];
 };
 
+type FixInstructions = { default: string[]; plan: string[] };
+
 type RuleSettings = {
   instructions?: string[];
   defaultMode?: string;
-  fixedInstructions?: string[];
+  fixEslintErrorsInstructions?: FixInstructions;
+  prettierInstructions?: string[];
   prompt?: string[];
 };
 
@@ -166,16 +172,45 @@ export const defaultInstructions = (ruleId: string): string =>
     .map((line) => line.replaceAll('{ruleId}', ruleId))
     .join(INSTRUCTIONS_SEPARATOR);
 
+/** Whether Prettier is installed in the project. */
+export const isPrettierInstalled = (projectDir: string): boolean =>
+  existsSync(path.join(projectDir, 'node_modules', 'prettier', 'package.json'));
+
+/**
+ * The lines of the fix instructions for the mode: `plan` for plan mode (which reads the problems
+ * file and can't run the check), `default` for the other modes.
+ */
+const fixLines = (ruleId: string, mode: CopilotMode): string[] => {
+  const instructions =
+    ruleSettings(ruleId)?.fixEslintErrorsInstructions ?? copilotConfig.fixEslintErrorsInstructions;
+  return mode === 'plan' ? instructions.plan : instructions.default;
+};
+
+/** Whether the fix instructions for the mode refer to the file with the problems. */
+export const usesProblemsFile = (ruleId: string, mode: CopilotMode): boolean =>
+  fixLines(ruleId, mode).some((line) => line.includes('{problemsFile}'));
+
 /**
  * The instructions that always come first and cannot be edited: where Copilot writes the commit
- * message and that the user leaves with /exit. `messageFile` is the file name to show.
+ * message and that the user leaves with /exit. `messageFile` is the file name to show. The
+ * instructions depend on the Copilot `mode`. With `prettier`, the instructions to run Prettier
+ * over the changed files follow.
  */
-export const fixedInstructions = (
+export const fixEslintErrorsInstructions = (
   ruleId: string,
   messageFile: string,
-  problemsFile = 'a temporary file',
+  {
+    problemsFile = 'a temporary file',
+    prettier = false,
+    mode = 'interactive',
+  }: { problemsFile?: string; prettier?: boolean; mode?: CopilotMode } = {},
 ): string =>
-  (ruleSettings(ruleId)?.fixedInstructions ?? copilotConfig.fixedInstructions)
+  [
+    ...fixLines(ruleId, mode),
+    ...(prettier
+      ? (ruleSettings(ruleId)?.prettierInstructions ?? copilotConfig.prettierInstructions)
+      : []),
+  ]
     .join(' ')
     .replaceAll('{ruleId}', ruleId)
     .replaceAll('{messageFile}', messageFile)
@@ -203,9 +238,11 @@ export const copilotFixPrompt = (
   {
     instructions = defaultInstructions(ruleId),
     problemsFile,
-  }: { instructions?: string; problemsFile?: string } = {},
+    prettier = false,
+    mode,
+  }: { instructions?: string; problemsFile?: string; prettier?: boolean; mode?: CopilotMode } = {},
 ): string =>
-  `${fixedInstructions(ruleId, messageFile, problemsFile)} ${sanitizeInstructions(instructions)}`;
+  `${fixEslintErrorsInstructions(ruleId, messageFile, { problemsFile, prettier, mode })} ${sanitizeInstructions(instructions)}`;
 
 /**
  * The `--allow-tool` value that lets Copilot write the message file and the files with problems
@@ -281,8 +318,15 @@ export const runCopilotFix = (
   mkdirSync(path.join(projectDir, MESSAGE_DIR), { recursive: true });
   const messageFile = `${MESSAGE_DIR}/commit-${randomUUID()}.txt`;
   const problemsFile = `${MESSAGE_DIR}/problems-${randomUUID()}.txt`;
-  writeFileSync(path.join(projectDir, problemsFile), details ?? problemsText(ruleId, problems));
-  const prompt = copilotFixPrompt(ruleId, messageFile, { instructions, problemsFile });
+  if (usesProblemsFile(ruleId, mode)) {
+    writeFileSync(path.join(projectDir, problemsFile), details ?? problemsText(ruleId, problems));
+  }
+  const prompt = copilotFixPrompt(ruleId, messageFile, {
+    instructions,
+    problemsFile,
+    prettier: isPrettierInstalled(projectDir),
+    mode,
+  });
   const args = [
     '-i',
     `"${prompt}"`,

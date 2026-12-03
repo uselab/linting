@@ -5,6 +5,7 @@ import * as clack from '@clack/prompts';
 import type { ESLint, Linter } from 'eslint';
 import { BOUNDARY_RULES, DDD_REFERENCE, dddSectionLines, isBoundaryRule } from './ddd-section';
 import { createCommitOffer, type CommitOffer } from './commit-offer';
+import { formatFirst } from './format';
 import { ownVersion } from './own-version';
 import { confirm } from './prompts';
 import { applyRuleAction } from './rule-actions';
@@ -538,7 +539,8 @@ const handleRules = async (
 };
 
 /**
- * The `analyze` command: lints the project and prints the rules with problems, ordered by
+ * The `analyze` command: interactively first formats the project (when it is not formatted yet,
+ * offering a commit), then lints the project and prints the rules with problems, ordered by
  * relevance, with code excerpts. Interactively, it offers the top rule at a time to disable or
  * ignore its problems with comments (linting again), or to edit the ignores, then offers to write
  * the report to markdown. Exits with 1 when the (final)
@@ -558,6 +560,9 @@ export const runAnalyze = async (
   const commitOffer = commits ?? createCommitOffer(projectDir, interactive);
   // Auto-fixable problems are left out interactively; `lint:fix` handles them.
   const excludeFixable = interactive;
+  if (interactive) {
+    await formatFirst(projectDir, commitOffer);
+  }
   let run = 0;
   const lintAndCollect = async (fix: boolean) =>
     collectProblems(projectDir, await lintWithSpinner(projectDir, { interactive, fix }));

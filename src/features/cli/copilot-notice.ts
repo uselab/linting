@@ -4,7 +4,7 @@ import {
   defaultInstructions,
   defaultMode,
   defaultModels,
-  fixedInstructions,
+  fixEslintErrorsInstructions,
   isValidModel,
   listCopilotModels,
   modelChoices,
@@ -107,7 +107,7 @@ export const confirmCopilotStart = async (
 ): Promise<CopilotStart | undefined> => {
   const note = goal === undefined ? COPILOT_START_NOTE : copilotStartNote(goal);
   clack.note(
-    `${note}\n\nAlways added in front of your instructions:\n${fixedInstructions(ruleId, 'a temporary file')}`,
+    `${note}\n\nAlways added in front of your instructions:\n${fixEslintErrorsInstructions(ruleId, 'a temporary file', { mode: defaultMode(ruleId) })}`,
     title,
   );
   const instructions = await multiline({
